@@ -1,0 +1,2 @@
+# v0.1 needs only the standard library, plus the time-zone database on Windows.
+tzdata

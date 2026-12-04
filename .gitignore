@@ -1,0 +1,9 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.sqlite3
+*.db
+# The files CMTPL sent. Put your own copy in data/ to run the project.
+data/

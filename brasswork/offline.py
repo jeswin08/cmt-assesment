@@ -111,6 +111,8 @@ def clauses(sentence):
 def analyse_text(fields):
     """fields: {"experience": str, "project_idea": str}.
     Returns dict with tags, evidence, flags (list of review reasons)."""
+    # Free-text fields should be strings, but typed-in data can hold numbers, lists or nulls.
+    fields = {k: (v if isinstance(v, str) else "") for k, v in fields.items()}
     reasons = []
     tag_evidence = {}  # tag -> (field, sentence)
     injection_seen = sensitive_seen = third_party_seen = long_seen = False

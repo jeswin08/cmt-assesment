@@ -71,6 +71,13 @@ class RuleTests(unittest.TestCase):
 
 
 class LoaderDedupeTests(unittest.TestCase):
+    def test_timestamps_with_z_or_no_offset(self):
+        from zoneinfo import ZoneInfo
+        tz = ZoneInfo("Asia/Kolkata")
+        self.assertEqual(loader.parse_submitted_at("2026-11-20T10:00:00Z", tz).utcoffset().total_seconds(), 0)
+        self.assertIsNotNone(loader.parse_submitted_at("2026-11-20T10:00:00", tz))
+        self.assertIsNone(loader.parse_submitted_at("yesterday", tz))
+
     def write(self, lines):
         d = tempfile.mkdtemp()
         p = os.path.join(d, "applications.jsonl")

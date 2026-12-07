@@ -1,2 +1,4 @@
-# v0.1 needs only the standard library, plus the time-zone database on Windows.
+# Time-zone data (needed on Windows) and an up-to-date certificate list
+# (needed for https calls on some macOS Python installs).
 tzdata
+certifi

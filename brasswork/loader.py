@@ -22,8 +22,11 @@ def parse_submitted_at(value, default_tz):
     Returns an aware datetime, or None if it cannot be parsed."""
     if not is_text(value):
         return None
+    text = value.strip()
+    if text[-1:] in ("Z", "z"):          # Python < 3.11 cannot read a trailing Z
+        text = text[:-1] + "+00:00"
     try:
-        dt = datetime.fromisoformat(value.strip())
+        dt = datetime.fromisoformat(text)
     except ValueError:
         return None
     if dt.tzinfo is None:

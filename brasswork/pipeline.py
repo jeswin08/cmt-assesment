@@ -4,7 +4,7 @@ import os
 import sys
 from datetime import date
 
-from . import dedupe, loader, offline, rules, writers
+from . import dedupe, llm, loader, offline, rules, writers
 
 
 class InputError(Exception):
@@ -25,7 +25,7 @@ def load_areas(path):
     return areas, as_of, slot_tz
 
 
-def run(input_dir, output_dir, use_offline=True):
+def run(input_dir, output_dir, use_offline=True, settings=None):
     apps_path = os.path.join(input_dir, "applications.jsonl")
     areas_path = os.path.join(input_dir, "areas.json")
     if not os.path.isfile(apps_path):
@@ -36,10 +36,15 @@ def run(input_dir, output_dir, use_offline=True):
     current, superseded = dedupe.dedupe(records)
 
     rule_rows, drafts = [], []
-    for app in current:
+    for n, app in enumerate(current, start=1):
+        if settings is not None and not use_offline and n % 10 == 0:
+            print(f"  drafted {n}/{len(current)} ...", file=sys.stderr)
         try:
             rows = rules.check_application(app, areas, as_of, slot_tz)
-            draft = offline.draft_for(app, rows, areas)
+            if use_offline or settings is None:
+                draft = offline.draft_for(app, rows, areas)
+            else:
+                draft = llm.draft_with_model(settings, app, areas, rows)
         except Exception as exc:  # one bad application must never stop the run
             rejected.append({"line_number": app["_line"], "application_id": app["application_id"],
                              "reason": f"internal error while processing: {exc!r}"})
@@ -50,7 +55,8 @@ def run(input_dir, output_dir, use_offline=True):
     rejected.sort(key=lambda r: r["line_number"])
     writers.write_all(output_dir, rejected, superseded, rule_rows, drafts)
     return {"accepted": len(records), "rejected": len(rejected), "superseded": len(superseded),
-            "current": len(drafts), "rule_rows": len(rule_rows)}
+            "current": len(drafts), "rule_rows": len(rule_rows),
+            "drafted_by": [d["drafted_by"] for d in drafts]}
 
 
 def main(argv=None):
@@ -61,15 +67,26 @@ def main(argv=None):
     p.add_argument("--offline", action="store_true", help="no network calls, no API key needed")
     args = p.parse_args(argv)
 
+    settings = None
     if not args.offline:
-        print("note: model drafting is not in v0.1 yet; using the offline drafter.", file=sys.stderr)
+        llm.load_dotenv()
+        try:
+            settings = llm.Settings.from_env()
+        except ValueError as exc:
+            print(f"error: {exc}. Set them in .env (see .env.example) or use --offline.", file=sys.stderr)
+            return 2
     try:
-        s = run(args.input, args.output, use_offline=True)
+        s = run(args.input, args.output, use_offline=args.offline, settings=settings)
     except InputError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     print(f"read {s['accepted'] + s['rejected']} lines: "
           f"{s['accepted']} accepted, {s['rejected']} rejected, {s['superseded']} superseded, "
           f"{s['current']} current applications drafted, {s['rule_rows']} rule rows.")
+    kinds = {}
+    for d in s.get("drafted_by", []):
+        kinds[d] = kinds.get(d, 0) + 1
+    if kinds:
+        print("drafts by: " + ", ".join(f"{k}={v}" for k, v in sorted(kinds.items())))
     print(f"files written to {args.output}")
     return 0

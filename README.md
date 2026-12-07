@@ -80,13 +80,17 @@ Reading `rule_checks.csv`: `pass`, `fail`, or `unclear` (data missing or odd, so
 - Window ending `00:00` means end of day.
 
 ## Model used
-Fill in after your real run: model name, provider, date, and the numbers from `output/eval.md`.
+- **Model:** `openai/gpt-oss-20b` (hosted), through Groq's OpenAI-compatible API (`https://api.groq.com/openai/v1`).
+- **Settings:** temperature 0, `LLM_MAX_TOKENS=1000`, `LLM_REASONING_EFFORT=low`.
+- **Committed outputs:** `output/` was produced by a run with this model (every draft has `drafted_by: llm`).
+- **Results:** `output/eval.md` is written by `python -m brasswork.evaluate`; every number in it is computed by the script. It compares the model with the offline keyword drafter on `labelled_sample.jsonl`. Note the offline rules were tuned on that same sample, and the model prompt's tag guide was written after looking at it, so both scores are optimistic.
+- **Free-tier note:** Groq's free tier rate-limits requests, so a full run takes a while. The code waits as the provider asks and prints progress.
 
-### Bonus: local model (fill in only if you ran one)
-- Model (exact name, parameters, quantisation):
-- Runtime and version:
-- Hardware (chip, memory) and seconds per draft:
-- Comparison with the hosted model (numbers from `eval.md`):
+### Local model bonus
+Not done. Drafting used a hosted model only.
+
+## Screen recording
+`demo/review-app-demo.mp4` (about 3 minutes): the review app being used.
 
 ## Layout
 `brasswork/` loader, dedupe, rules, offline, llm, writers, pipeline, evaluate, store, app. `tests/` unit tests (`python -m unittest discover -s tests`). See `DESIGN.md`.

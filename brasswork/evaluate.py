@@ -37,14 +37,16 @@ def as_app(item):
 
 
 def run_once(drafter, sample, areas, progress=False):
-    """Returns list of (draft, seconds) in sample order."""
+    """Returns list of (draft, seconds_total, seconds_spent_waiting) in sample order."""
     out = []
     for n, item in enumerate(sample, start=1):
         if progress and n % 10 == 0:
             print(f"  drafted {n}/{len(sample)} ...", file=sys.stderr)
-        t0 = time.perf_counter()
+        w0, t0 = llm.waited_seconds(), time.perf_counter()
         draft = drafter(as_app(item), [], areas)
-        out.append((draft, time.perf_counter() - t0))
+        total = time.perf_counter() - t0
+        waited = min(total, llm.waited_seconds() - w0)
+        out.append((draft, total, waited))
     return out
 
 
@@ -65,7 +67,7 @@ def score(sample, results):
     exact = 0
     rev = {"tp": 0, "fp": 0, "fn": 0, "tn": 0}
     wrong = []
-    for item, (draft, _) in zip(sample, results):
+    for item, (draft, *_) in zip(sample, results):
         exp, got = set(item["expected_tags"]), set(draft["tags"])
         for t in offline.ALLOWED_TAGS:
             tags[t][0] += t in exp and t in got
@@ -98,11 +100,14 @@ def variability(sample, runs):
 
 
 def latency(runs):
-    xs = sorted(s for r in runs for _, s in r)
-    if not xs:
+    net = sorted(x[1] - x[2] for r in runs for x in r)       # model time, without waiting for rate limits
+    total = [x[1] for r in runs for x in r]
+    waited = sum(x[2] for r in runs for x in r)
+    if not net:
         return None
-    p95 = xs[min(len(xs) - 1, int(round(0.95 * (len(xs) - 1))))]
-    return {"n": len(xs), "mean": statistics.mean(xs), "median": statistics.median(xs), "p95": p95, "max": xs[-1]}
+    p95 = net[min(len(net) - 1, int(round(0.95 * (len(net) - 1))))]
+    return {"n": len(net), "mean": statistics.mean(net), "median": statistics.median(net), "p95": p95,
+            "max": net[-1], "mean_total": statistics.mean(total), "waited": waited}
 
 
 def section(title, drafter_desc, sample, runs):
@@ -111,8 +116,8 @@ def section(title, drafter_desc, sample, runs):
     var, lat = variability(sample, runs), latency(runs)
     kinds = {}
     for r in runs:
-        for d, _ in r:
-            kinds[d["drafted_by"]] = kinds.get(d["drafted_by"], 0) + 1
+        for x in r:
+            kinds[x[0]["drafted_by"]] = kinds.get(x[0]["drafted_by"], 0) + 1
     L = [f"## {title}", "", drafter_desc, ""]
     L.append(f"Drafts produced by: " + ", ".join(f"{k}: {v}" for k, v in sorted(kinds.items())) +
              f" (across {len(runs)} run(s) of {len(sample)} samples).")
@@ -152,8 +157,10 @@ def section(title, drafter_desc, sample, runs):
         L.append(f"- Exact tag matches per run: {exacts} (min {min(exacts)}, max {max(exacts)})")
     L.append("")
     L.append("### Time per draft")
-    L.append(f"- {lat['n']} drafts: mean {lat['mean'] * 1000:.1f} ms, median {lat['median'] * 1000:.1f} ms, "
-             f"95th percentile {lat['p95'] * 1000:.1f} ms, slowest {lat['max'] * 1000:.1f} ms")
+    L.append(f"- {lat['n']} drafts, time without rate-limit waiting: mean {lat['mean'] * 1000:.1f} ms, "
+             f"median {lat['median'] * 1000:.1f} ms, 95th percentile {lat['p95'] * 1000:.1f} ms, slowest {lat['max'] * 1000:.1f} ms")
+    L.append(f"- Including waiting for rate limits: mean {lat['mean_total'] * 1000:.1f} ms per draft; "
+             f"{lat['waited']:.1f} s of waiting in total")
     L.append("")
     return "\n".join(L)
 

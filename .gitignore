@@ -7,3 +7,4 @@ venv/
 *.db
 # The files CMTPL sent. Put your own copy in data/ to run the project.
 data/
+.DS_Store
